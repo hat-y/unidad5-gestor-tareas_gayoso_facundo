@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Gestor de Tareas</title>
+    <style>
+        body {
+            margin: 20px;
+            font-family: Arial, sans-serif;
+        }
+
+        #main-container {
+            max-width: 600px;
+        }
+
+        .form-field {
+            margin: 10px 0;
+        }
+
+        .form-field label {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .form-field input,
+        .form-field textarea,
+        .form-field select {
+            width: 100%;
+            padding: 5px;
+        }
+
+        .form-actions {
+            margin-top: 15px;
+        }
+
+        .task-item {
+            border: 1px solid #ccc;
+            margin: 10px 0;
+            padding: 10px;
+        }
+
+        .task-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .task-actions {
+            margin-top: 10px;
+        }
+
+        #message-container {
+            margin: 20px 0;
+            padding: 10px;
+            background-color: #f0f0f0;
+            border: 1px solid #ddd;
+        }
+
+        #message {
+            color: #333;
+        }
+
+        #form-section, #tasks-section {
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+<body>
+    <div id="main-container">
+        <header>
+            <h1>Gestor de Tareas</h1>
+        </header>
+
+        <div id="app-container">
+            <div id="form-section">
+                <h2>Nueva Tarea</h2>
+                <form id="taskForm">
+                    <div class="form-field">
+                        <label for="titulo">Titulo:</label>
+                        <input type="text" id="titulo" name="titulo" required>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="descripcion">Descripcion:</label>
+                        <textarea id="descripcion" name="descripcion" required></textarea>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="estado">Estado:</label>
+                        <select id="estado" name="estado">
+                            <option value="pendiente">Pendiente</option>
+                            <option value="completada">Completada</option>
+                        </select>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit">Guardar Tarea</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="message-container">
+                <div id="message"></div>
+            </div>
+
+            <div id="tasks-section">
+                <h2>Lista de Tareas</h2>
+                <div id="tasks-container">
+                    <div id="loading">Cargando tareas...</div>
+                    <div id="no-tasks" style="display: none;">No hay tareas registradas</div>
+                    <div id="tasks-list" style="display: none;"></div>
+                </div>
+
+                <div id="edit-modal" style="display: none; border: 1px solid #ccc; padding: 20px; margin-top: 20px;">
+                    <h3>Editar Tarea</h3>
+                    <div class="form-field">
+                        <label for="edit-titulo">Titulo:</label>
+                        <input type="text" id="edit-titulo">
+                    </div>
+                    <div class="form-field">
+                        <label for="edit-descripcion">Descripcion:</label>
+                        <textarea id="edit-descripcion"></textarea>
+                    </div>
+                    <div class="form-field">
+                        <label for="edit-estado">Estado:</label>
+                        <select id="edit-estado">
+                            <option value="pendiente">Pendiente</option>
+                            <option value="completada">Completada</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button onclick="updateTaskSubmit()">Actualizar</button>
+                        <button onclick="cancelEdit()">Cancelar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api/tasks';
+
+        function showMessage(msg) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.innerText = msg;
+            setTimeout(() => {
+                messageDiv.innerText = '';
+            }, 3000);
+        }
+
+        async function loadTasks() {
+            const loadingDiv = document.getElementById('loading');
+            const noTasksDiv = document.getElementById('no-tasks');
+            const tasksListDiv = document.getElementById('tasks-list');
+
+            loadingDiv.style.display = 'block';
+            noTasksDiv.style.display = 'none';
+            tasksListDiv.style.display = 'none';
+
+            try {
+                const response = await fetch(API_URL);
+                const data = await response.json();
+
+                loadingDiv.style.display = 'none';
+
+                if (data.data && data.data.length === 0) {
+                    noTasksDiv.style.display = 'block';
+                    return;
+                }
+
+                tasksListDiv.style.display = 'block';
+                let html = '';
+
+                // Ordenar tareas: pendientes primero, completadas al final
+                const sortedTasks = data.data.sort((a, b) => {
+                    if (a.estado === 'completada' && b.estado === 'pendiente') return 1;
+                    if (a.estado === 'pendiente' && b.estado === 'completada') return -1;
+                    return 0;
+                });
+
+                for (let i = 0; i < sortedTasks.length; i++) {
+                    const task = sortedTasks[i];
+                    html += '<div class="task-item">';
+                    html += '<div class="task-header">';
+                    html += '<h3>' + task.titulo + '</h3>';
+                    html += '<span class="task-status">' + task.estado + '</span>';
+                    html += '</div>';
+                    html += '<div class="task-description">';
+                    html += '<p>' + task.descripcion + '</p>';
+                    html += '</div>';
+                    html += '<div class="task-actions">';
+
+                    if (task.estado === 'pendiente') {
+                        html += '<button onclick="completeTask(' + task.id + ')">Completar</button> ';
+                    }
+
+                    html += '<button onclick="editTask(' + task.id + ')">Editar</button> ';
+                    html += '<button onclick="deleteTask(' + task.id + ')">Eliminar</button>';
+                    html += '</div>';
+                    html += '</div>';
+                }
+
+                tasksListDiv.innerHTML = html;
+            } catch (error) {
+                loadingDiv.style.display = 'none';
+                showMessage('Error cargando tareas: ' + error.message);
+            }
+        }
+
+        document.getElementById('taskForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const taskData = {
+                titulo: document.getElementById('titulo').value,
+                descripcion: document.getElementById('descripcion').value,
+                estado: document.getElementById('estado').value
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(taskData)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Tarea creada exitosamente');
+                    document.getElementById('taskForm').reset();
+                    loadTasks();
+                } else {
+                    showMessage('Error: ' + result.error);
+                }
+            } catch (error) {
+                showMessage('Error creando tarea: ' + error.message);
+            }
+        });
+
+        async function completeTask(id) {
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ estado: 'completada' })
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Tarea completada exitosamente');
+                    loadTasks();
+                } else {
+                    showMessage('Error: ' + result.error);
+                }
+            } catch (error) {
+                showMessage('Error completando tarea: ' + error.message);
+            }
+        }
+
+        async function deleteTask(id) {
+            // Elimina directamente sin confirmacion
+
+            try {
+                const response = await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Tarea eliminada exitosamente');
+                    loadTasks();
+                } else {
+                    showMessage('Error: ' + result.error);
+                }
+            } catch (error) {
+                showMessage('Error eliminando tarea: ' + error.message);
+            }
+        }
+
+        let currentEditId = null;
+
+        function editTask(id) {
+            currentEditId = id;
+            document.getElementById('edit-modal').style.display = 'block';
+
+            // Obtener datos actuales de la tarea
+            fetch(`${API_URL}/${id}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.data) {
+                        document.getElementById('edit-titulo').value = data.data.titulo;
+                        document.getElementById('edit-descripcion').value = data.data.descripcion;
+                        document.getElementById('edit-estado').value = data.data.estado;
+                    }
+                })
+                .catch(error => {
+                    showMessage('Error cargando tarea: ' + error.message);
+                });
+        }
+
+        function cancelEdit() {
+            currentEditId = null;
+            document.getElementById('edit-modal').style.display = 'none';
+        }
+
+        async function updateTaskSubmit() {
+            if (!currentEditId) return;
+
+            const taskData = {
+                titulo: document.getElementById('edit-titulo').value,
+                descripcion: document.getElementById('edit-descripcion').value,
+                estado: document.getElementById('edit-estado').value
+            };
+
+            try {
+                const response = await fetch(`${API_URL}/${currentEditId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(taskData)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage('Tarea actualizada exitosamente');
+                    cancelEdit();
+                    loadTasks();
+                } else {
+                    showMessage('Error: ' + result.error);
+                }
+            } catch (error) {
+                showMessage('Error actualizando tarea: ' + error.message);
+            }
+        }
+
+        loadTasks();
+    </script>
+</body>
+</html>
